@@ -1,6 +1,6 @@
 //! Transport-independent policy. Request and response bodies never enter this crate.
 use http::{HeaderMap, HeaderValue, Method, StatusCode, Uri};
-use std::borrow::Cow;
+use std::{borrow::Cow, collections::BTreeMap, fmt::Write, sync::LazyLock};
 use url::Url;
 
 const INDEX_HTML: &str = include_str!("docs/index.html");
@@ -8,39 +8,138 @@ const LLMS_TXT: &str = include_str!("docs/llms.txt");
 
 pub const DEFAULT_UPSTREAM: &str = "https://api.openai.com";
 
+struct Provider {
+    name: &'static str,
+    origin: Url,
+    base_path: String,
+    reference: &'static str,
+}
+
+static BUILTINS: LazyLock<BTreeMap<&str, Provider>> = LazyLock::new(|| {
+    let mut providers = BTreeMap::new();
+    for line in include_str!("../providers.tsv").lines().skip(1) {
+        let mut fields = line.split('\t');
+        let prefix = fields.next().expect("provider prefix");
+        let name = fields.next().expect("provider name");
+        let mut url =
+            Url::parse(fields.next().expect("provider base URL")).expect("valid provider URL");
+        let base_path = url.path().trim_end_matches('/').to_owned();
+        url.set_path("/");
+        let reference = fields.next().expect("provider documentation");
+        assert!(
+            providers
+                .insert(
+                    prefix,
+                    Provider {
+                        name,
+                        origin: url,
+                        base_path,
+                        reference
+                    }
+                )
+                .is_none()
+        );
+    }
+    providers
+});
+
 #[derive(Clone)]
 pub struct Config {
-    upstream: Url,
+    overrides: BTreeMap<String, Url>,
+}
+
+fn origin(value: &str) -> Result<Url, &'static str> {
+    let url = Url::parse(value).map_err(|_| "invalid upstream origin")?;
+    if !matches!(url.scheme(), "http" | "https")
+        || url.host_str().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.path() != "/"
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return Err("expected an HTTP(S) origin without credentials, path, query or fragment");
+    }
+    Ok(url)
 }
 
 impl Config {
-    /// Only operators can select the origin. Incoming paths cannot change it.
-    pub fn new(origin: &str) -> Result<Self, &'static str> {
-        let upstream = Url::parse(origin).map_err(|_| "RILL_UPSTREAM must be an HTTP(S) origin")?;
-        if !matches!(upstream.scheme(), "http" | "https")
-            || upstream.host_str().is_none()
-            || !upstream.username().is_empty()
-            || upstream.password().is_some()
-            || upstream.path() != "/"
-            || upstream.query().is_some()
-            || upstream.fragment().is_some()
-        {
-            return Err(
-                "RILL_UPSTREAM must be an HTTP(S) origin without credentials, path, query or fragment",
-            );
+    pub fn new(openai: &str) -> Result<Self, &'static str> {
+        Ok(Self {
+            overrides: BTreeMap::from([("openai".into(), origin(openai)?)]),
+        })
+    }
+
+    /// Operator-defined prefixes. Both OpenAI paths always use RILL_UPSTREAM.
+    pub fn with_routes(mut self, routes: &str) -> Result<Self, &'static str> {
+        if !routes.trim().is_empty() {
+            for entry in routes.split(',') {
+                let (name, value) = entry
+                    .trim()
+                    .split_once('=')
+                    .ok_or("expected name=origin in RILL_ROUTES")?;
+                if name.is_empty()
+                    || !name
+                        .bytes()
+                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+                    || matches!(name, "v1" | "openai" | "health" | "providers")
+                {
+                    return Err("invalid or reserved RILL_ROUTES prefix");
+                }
+                self.overrides
+                    .insert(name.to_owned(), origin(value.trim())?);
+            }
         }
-        Ok(Self { upstream })
+        Ok(self)
+    }
+
+    fn directory(&self, public: &str) -> LocalResponse {
+        let mut body = String::from("Provider | Client Base URL | Official reference\n\n");
+        for (prefix, provider) in BUILTINS.iter() {
+            writeln!(
+                body,
+                "{} | {public}/{prefix}{} | {}",
+                provider.name, provider.base_path, provider.reference
+            )
+            .unwrap();
+        }
+        for prefix in self
+            .overrides
+            .keys()
+            .filter(|k| !BUILTINS.contains_key(k.as_str()))
+        {
+            writeln!(body, "{prefix} | {public}/{prefix} | operator configured").unwrap();
+        }
+        typed(
+            StatusCode::OK,
+            "text/plain; charset=utf-8",
+            Cow::Owned(body),
+        )
     }
 
     pub fn target(&self, uri: &Uri) -> Option<Url> {
-        if !uri.path().starts_with("/v1/") || uri.path().contains('\\') {
+        let incoming = uri.path().strip_prefix('/')?;
+        let (name, rest) = incoming.split_once('/').unwrap_or((incoming, ""));
+        let (provider, path) = if name == "v1" && uri.path().starts_with("/v1/") {
+            ("openai", uri.path())
+        } else {
+            (name, rest)
+        };
+        let mut target = self
+            .overrides
+            .get(provider)
+            .or_else(|| BUILTINS.get(provider).map(|p| &p.origin))?
+            .clone();
+        if path.contains('\\') || rest.starts_with('/') {
             return None;
         }
-        let mut target = self.upstream.clone();
-        target.set_path(uri.path());
+        target.set_path(path);
+        // Reject URL normalization (including encoded dot segments) before forwarding.
+        if target.path().strip_prefix('/') != Some(path.strip_prefix('/').unwrap_or(path)) {
+            return None;
+        }
         target.set_query(uri.query());
-        // URL canonicalization must not allow dot segments to escape the API prefix.
-        target.path().starts_with("/v1/").then_some(target)
+        Some(target)
     }
 }
 
@@ -58,6 +157,7 @@ pub enum Decision {
 pub fn prepare(config: &Config, method: &Method, uri: &Uri, headers: &HeaderMap) -> Decision {
     if matches!(*method, Method::GET | Method::HEAD) {
         match uri.path() {
+            "/providers" => return Decision::Local(config.directory(&public_origin(uri, headers))),
             "/health" => {
                 return Decision::Local(local(
                     StatusCode::OK,
@@ -74,7 +174,7 @@ pub fn prepare(config: &Config, method: &Method, uri: &Uri, headers: &HeaderMap)
     let Some(target) = config.target(uri) else {
         return Decision::Local(local(
             StatusCode::NOT_FOUND,
-            "{\"error\":{\"message\":\"Use /v1/* for API requests. Usage: GET /llms.txt\",\"type\":\"invalid_request_error\"}}",
+            "{\"error\":{\"message\":\"Unknown API route. Usage: GET /llms.txt\",\"type\":\"invalid_request_error\"}}",
         ));
     };
     if method == Method::OPTIONS {
@@ -117,24 +217,27 @@ pub fn prepare(config: &Config, method: &Method, uri: &Uri, headers: &HeaderMap)
             "{\"error\":{\"message\":\"Use HTTP/SSE; WebSocket forwarding is not supported.\",\"type\":\"unsupported_transport\"}}",
         ));
     }
-    let authorized = headers
-        .get("authorization")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.split_once(' '))
-        .is_some_and(|(scheme, key)| {
-            scheme.eq_ignore_ascii_case("bearer")
-                && !key.is_empty()
-                && !key.contains(char::is_whitespace)
-        });
-    if !authorized {
-        return Decision::Local(local(
-            StatusCode::UNAUTHORIZED,
-            "{\"error\":{\"message\":\"Supply your OpenAI API key as Authorization: Bearer <key>.\",\"type\":\"authentication_error\"}}",
-        ));
+    // Keep the original /v1 contract. Namespaced routes use native upstream authentication.
+    if uri.path().starts_with("/v1/") {
+        let authorized = headers
+            .get("authorization")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.split_once(' '))
+            .is_some_and(|(scheme, key)| {
+                scheme.eq_ignore_ascii_case("bearer")
+                    && !key.is_empty()
+                    && !key.contains(char::is_whitespace)
+            });
+        if !authorized {
+            return Decision::Local(local(
+                StatusCode::UNAUTHORIZED,
+                "{\"error\":{\"message\":\"Supply your OpenAI API key as Authorization: Bearer <key>.\",\"type\":\"authentication_error\"}}",
+            ));
+        }
     }
     Decision::Forward {
         target,
-        headers: request_headers(headers),
+        headers: upstream_headers(headers, uri.path().starts_with("/cloudflare/")),
     }
 }
 
@@ -266,13 +369,17 @@ fn strip_hop_headers(headers: &mut HeaderMap) {
 }
 
 pub fn request_headers(original: &HeaderMap) -> HeaderMap {
+    upstream_headers(original, false)
+}
+
+fn upstream_headers(original: &HeaderMap, cloudflare_gateway: bool) -> HeaderMap {
     let mut headers = original.clone();
     strip_hop_headers(&mut headers);
     let remove: Vec<_> = headers
         .keys()
         .filter(|name| {
             let name = name.as_str();
-            name.starts_with("cf-")
+            (name.starts_with("cf-") && !(cloudflare_gateway && name.starts_with("cf-aig-")))
                 || name.starts_with("x-forwarded-")
                 || matches!(
                     name,
@@ -292,6 +399,20 @@ pub fn request_headers(original: &HeaderMap) -> HeaderMap {
 
 pub fn response_headers_in_place(headers: &mut HeaderMap) {
     strip_hop_headers(headers);
+    if headers
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| {
+            v.starts_with("text/html")
+                || v.starts_with("application/xhtml+xml")
+                || v.starts_with("image/svg+xml")
+        })
+    {
+        headers.append(
+            "content-security-policy",
+            HeaderValue::from_static("sandbox"),
+        );
+    }
     for name in [
         "set-cookie",
         "access-control-allow-credentials",
@@ -300,7 +421,7 @@ pub fn response_headers_in_place(headers: &mut HeaderMap) {
         headers.remove(name);
     }
     headers.insert("access-control-allow-origin", HeaderValue::from_static("*"));
-    headers.insert("access-control-expose-headers", HeaderValue::from_static("x-request-id, openai-processing-ms, openai-version, retry-after, x-ratelimit-limit-requests, x-ratelimit-remaining-requests, x-ratelimit-reset-requests, x-ratelimit-limit-tokens, x-ratelimit-remaining-tokens, x-ratelimit-reset-tokens"));
+    headers.insert("access-control-expose-headers", HeaderValue::from_static("request-id, x-request-id, openai-processing-ms, openai-version, retry-after, x-ratelimit-limit-requests, x-ratelimit-remaining-requests, x-ratelimit-reset-requests, x-ratelimit-limit-tokens, x-ratelimit-remaining-tokens, x-ratelimit-reset-tokens"));
     headers.insert("cache-control", HeaderValue::from_static("no-store"));
     headers.insert("x-accel-buffering", HeaderValue::from_static("no"));
 }
@@ -329,6 +450,53 @@ mod tests {
         );
         assert!(Config::new("https://secret@example.com").is_err());
         assert!(Config::new("https://api.openai.com/v1").is_err());
+    }
+
+    #[test]
+    fn named_routes_use_operator_origins() {
+        let config = Config::new(DEFAULT_UPSTREAM)
+            .unwrap()
+            .with_routes("custom=https://example.org")
+            .unwrap();
+        for (prefix, provider) in BUILTINS.iter() {
+            let path = format!("/{prefix}{}/test", provider.base_path);
+            let url = config.target(&path.parse().unwrap()).unwrap();
+            assert_eq!(url.origin(), provider.origin.origin(), "{prefix}");
+            assert_eq!(url.path(), format!("{}/test", provider.base_path));
+        }
+        for (path, expected) in [
+            ("/openai", "https://api.openai.com/"),
+            (
+                "/anthropic/v1/messages",
+                "https://api.anthropic.com/v1/messages",
+            ),
+            (
+                "/gemini/upload/v1beta/files",
+                "https://generativelanguage.googleapis.com/upload/v1beta/files",
+            ),
+            ("/custom/api/raw", "https://example.org/api/raw"),
+        ] {
+            assert_eq!(
+                config.target(&path.parse().unwrap()).unwrap().as_str(),
+                expected
+            );
+        }
+        for path in [
+            "/unknown/v1/models",
+            "/gemini//example.org",
+            "/openai/%2e%2e/private",
+        ] {
+            assert!(config.target(&path.parse().unwrap()).is_none(), "{path}");
+        }
+        for routes in [
+            "v1=https://example.org",
+            "openai=https://example.org",
+            "bad",
+            "a=file:///etc",
+            "a=https://example.org/x",
+        ] {
+            assert!(config.clone().with_routes(routes).is_err());
+        }
     }
 
     #[test]

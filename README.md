@@ -5,11 +5,19 @@
 ![Rust](https://img.shields.io/badge/Rust-2024-orange?logo=rust)
 ![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers_Free-F38020?logo=cloudflare&logoColor=white)
 
-**A self-hosted OpenAI API reverse proxy in Rust. Callers change one setting, the Base URL, and nothing else.**
+**Rill forwards HTTP and SSE to native model APIs.** Point the provider's SDK at the matching base URL and keep its credentials, model ID and request format.
 
-Rill puts the OpenAI API behind your own domain. Chat Completions, the Responses API, Embeddings, Decisions and every other `/v1/*` endpoint pass through unchanged, and streaming (SSE) arrives token by token. Callers keep their own API key and need no new SDK, plugin or local process. Deploy it on **Cloudflare Workers Free** or as a **single ~3 MiB binary**.
+| Provider | Example client base URL |
+| --- | --- |
+| OpenAI | `https://api.example.com/openai/v1` or `https://api.example.com/v1` |
+| Anthropic Claude | `https://api.example.com/anthropic` |
+| Google Gemini | `https://api.example.com/gemini` |
+| DeepSeek | `https://api.example.com/deepseek` |
+| Alibaba Qwen (Beijing) | `https://api.example.com/qwen/compatible-mode/v1` |
 
-English · [简体中文](README.zh-CN.md)
+Every deployment lists its client URLs and official references at `/providers`. Rill strips the provider prefix and forwards the native path, query and body. For example, `/anthropic/v1/messages` reaches Anthropic's `/v1/messages`. Bring the provider's own key. New model IDs on an existing upstream need no proxy update. [Built-in providers](crates/core/providers.tsv) · [简体中文](README.zh-CN.md)
+
+Build the multi-provider version from this checkout (Docker Compose or `cargo build --release --locked --bin rill`). The v0.1.0 downloads below serve the original OpenAI-only API.
 
 ```text
 Your app / SDK / tool ──Base URL──▶ https://api.example.com/v1 (Rill) ──▶ https://api.openai.com/v1
@@ -19,15 +27,15 @@ Your app / SDK / tool ──Base URL──▶ https://api.example.com/v1 (Rill) 
 ## Quick start
 
 ```bash
-# 1. Deploy (Cloudflare Workers Free, Node.js 22+, no Rust needed)
-curl -fL https://github.com/yzfly/rill/releases/download/v0.1.0/rill-worker.tar.gz | tar xz
-cd rill-worker && npx wrangler@4.156.0 login && npx wrangler@4.156.0 deploy
-
-# 2. Point any OpenAI client at it
-export OPENAI_BASE_URL=https://rill.<your-subdomain>.workers.dev/v1
+git clone https://github.com/yzfly/rill
+cd rill
+docker compose up --build -d
+curl -fsS http://127.0.0.1:8787/providers
+export OPENAI_BASE_URL=http://127.0.0.1:8787/openai/v1
+export ANTHROPIC_BASE_URL=http://127.0.0.1:8787/anthropic
 ```
 
-That's it. Add a [custom domain](#deploy-on-cloudflare-workers-free-plan) to get a URL like `https://api.example.com/v1`, or run the [standalone server](#run-as-a-standalone-server) instead.
+To deploy the same routes on Workers, follow the source-build instructions below.
 
 ## Is this what you are looking for?
 
@@ -198,7 +206,7 @@ api.example.com {
 ```
 
 ```nginx
-location /v1/ {
+location / {
     proxy_pass http://127.0.0.1:8787;
     proxy_http_version 1.1;
     proxy_buffering off;
@@ -218,6 +226,7 @@ The image runs as a non-root user and Compose binds to loopback. The Docker file
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `RILL_UPSTREAM` | `https://api.openai.com` | Upstream **origin** only: no `/v1`, credentials, query or fragment. Works for both server and Worker. |
+| `RILL_ROUTES` | empty | Extra or overridden `prefix=origin` pairs, comma separated. For example `azure=https://RESOURCE.openai.azure.com` exposes `/azure/openai/v1`. Use a bearer or API key when possible. Clients that sign the request must sign the upstream host and native path. |
 | `RILL_LISTEN` | `127.0.0.1:8787` | Listen address (server only). |
 | `PORT` | none | If set and `RILL_LISTEN` is not, binds `0.0.0.0:$PORT` (container platforms). |
 | `HTTPS_PROXY` / `NO_PROXY` | none | Outbound proxy for the server's own upstream connection, if your network requires one. |
@@ -243,7 +252,7 @@ Cloud Run, Container Apps, Oracle and Render have not been individually deployed
 
 | Symptom | Cause and fix |
 | --- | --- |
-| `404 Use /v1/* for API requests. Usage: GET /llms.txt` | The Base URL is missing `/v1`, or the client added a second `/v1`. Use exactly `https://api.example.com/v1`. |
+| `404 Unknown API route. Usage: GET /llms.txt` | The Base URL is missing `/v1`, or the client added a second `/v1`. Use exactly `https://api.example.com/v1`. |
 | `401 Supply your OpenAI API key as Authorization: Bearer <key>.` | Returned by Rill: no Bearer key was sent. A `401` with OpenAI's wording means the key itself is wrong. |
 | `403 unsupported_country_region_territory` | Returned by OpenAI, not Rill: the caller's region is not supported. On Workers, the caller's location counts (see above). |
 | Cloudflare error `1010` | Browser Integrity Check is blocking an API client. Add a custom rule for the API hostname that skips **Browser Integrity Check** only ([docs](https://developers.cloudflare.com/waf/tools/browser-integrity-check/)). |

@@ -48,9 +48,7 @@ async fn proxy(State(state): State<Proxy>, request: Request<Body>) -> Response<B
     let (parts, body) = request.into_parts();
     // A known-empty body (no Content-Length / Transfer-Encoding) is not re-sent as
     // an empty chunked stream; anything else streams through unchanged.
-    let has_body = parts.method != http::Method::GET
-        && parts.method != http::Method::HEAD
-        && body.size_hint().exact() != Some(0);
+    let has_body = body.size_hint().exact() != Some(0);
     let mut request = state.client.request(parts.method, target).headers(headers);
     if has_body {
         request = request.body(reqwest::Body::wrap_stream(body.into_data_stream()));

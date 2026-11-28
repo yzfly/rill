@@ -45,7 +45,11 @@ pub async fn fetch(request: Request, env: Env, _ctx: Context) -> Result<Response
         .var("RILL_UPSTREAM")
         .map(|v| v.to_string())
         .unwrap_or_else(|_| DEFAULT_UPSTREAM.into());
-    let config = match Config::new(&origin) {
+    let routes = env
+        .var("RILL_ROUTES")
+        .map(|v| v.to_string())
+        .unwrap_or_default();
+    let config = match Config::new(&origin).and_then(|config| config.with_routes(&routes)) {
         Ok(config) => config,
         Err(_) => {
             return immediate(local(

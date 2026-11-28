@@ -13,6 +13,12 @@ const last = 'event: response.completed\ndata: {}\n\n';
 const mock = createServer(async (request, response) => {
   calls++;
   try {
+    if (request.url === '/v1/messages?beta=true') {
+      assert.equal(request.headers['x-api-key'], 'worker-test');
+      assert.equal(request.headers['anthropic-version'], '2023-06-01');
+      response.end('anthropic');
+      return;
+    }
     assert.equal(request.headers.authorization, 'Bearer test-key');
     assert.equal(request.headers.cookie, undefined);
     if (request.url === '/v1/responses?probe=1') {
@@ -37,7 +43,7 @@ await once(mock, 'listening');
 const origin = `http://127.0.0.1:${mock.address().port}`;
 const port = process.env.RILL_TEST_PORT || '18787';
 const base = `http://127.0.0.1:${port}`;
-const child = spawn(process.env.RILL_WRANGLER || 'wrangler', ['dev', '--config', 'wrangler.prebuilt.toml', '--local', '--ip', '127.0.0.1', '--port', port, '--var', `RILL_UPSTREAM:${origin}`], {
+const child = spawn(process.env.RILL_WRANGLER || 'wrangler', ['dev', '--config', 'wrangler.prebuilt.toml', '--local', '--ip', '127.0.0.1', '--port', port, '--var', `RILL_UPSTREAM:${origin}`, '--var', `RILL_ROUTES:anthropic=${origin}`], {
   cwd: fileURLToPath(new URL('../crates/worker', import.meta.url)),
   env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' },
   stdio: ['ignore', 'pipe', 'pipe'],
@@ -74,7 +80,7 @@ try {
   assert.equal(preflight.headers.get('access-control-allow-headers'), 'authorization, openai-project');
   assert.equal(calls, 0);
 
-  const stream = await fetch(`${base}/v1/responses?probe=1`, {
+  const stream = await fetch(`${base}/openai/v1/responses?probe=1`, {
     method: 'POST', signal: AbortSignal.timeout(15000),
     headers: { authorization: 'Bearer test-key', 'content-type': 'application/json', 'openai-project': 'proj_test', cookie: 'private' },
     body: '{"input":"hello","stream":true}',
@@ -104,7 +110,11 @@ try {
   assert.equal(error.status, 429);
   assert.equal(error.headers.get('retry-after'), '2');
   assert.equal(await error.text(), '{"error":{"code":"rate_limit_exceeded"}}');
-  assert.equal(calls, 2);
+  const claude = await fetch(`${base}/anthropic/v1/messages?beta=true`, {
+    method: 'POST', headers: { 'x-api-key': 'worker-test', 'anthropic-version': '2023-06-01' },
+  });
+  assert.equal(await claude.text(), 'anthropic');
+  assert.equal(calls, 3);
   console.log('WASM/workerd smoke passed: docs, auth, CORS, payload/query/headers, incremental SSE, upstream errors.');
 } catch (error) {
   console.error(log);

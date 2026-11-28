@@ -1,6 +1,9 @@
 services:
   rill:
     build: .
+    environment:
+      RILL_UPSTREAM: ${RILL_UPSTREAM:-https://api.openai.com}
+      RILL_ROUTES: ${RILL_ROUTES:-}
     ports:
       - "127.0.0.1:8787:8787"
     restart: unless-stopped

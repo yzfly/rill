@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Rill · OpenAI API endpoint</title>
-<meta name="description" content="OpenAI-compatible API endpoint. Set Base URL to {{ORIGIN}}/v1 and keep your own OpenAI API key. Chat Completions, Responses, Embeddings, Decisions and all /v1 endpoints, with streaming.">
+<title>Rill · Model API endpoints</title>
+<meta name="description" content="Native streaming API endpoints for OpenAI, Claude, Gemini, DeepSeek, Qwen and other model providers.">
 <link rel="icon" href="data:,">
 <link rel="alternate" type="text/plain" title="Instructions for AI agents" href="/llms.txt">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebAPI","name":"Rill OpenAI API endpoint","description":"Transparent proxy for the OpenAI API. Use {{ORIGIN}}/v1 as the OpenAI base URL with your own API key.","url":"{{ORIGIN}}/v1","documentation":"{{ORIGIN}}/llms.txt","provider":{"@type":"Organization","name":"Rill","url":"https://github.com/yzfly/rill"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebAPI","name":"Rill model API endpoints","description":"Transparent proxy for the OpenAI API. Use {{ORIGIN}}/v1 as the OpenAI base URL with your own API key.","url":"{{ORIGIN}}/v1","documentation":"{{ORIGIN}}/llms.txt","provider":{"@type":"Organization","name":"Rill","url":"https://github.com/yzfly/rill"}}</script>
 <style>
 :root{--bg:#f7f8f6;--panel:#fff;--ink:#16201d;--muted:#5b6762;--line:#dfe4e1;--accent:#0b7a6b;--accent-ink:#fff;--code:#0f1715;--code-ink:#dce8e4;--ok:#0b7a6b;--warn:#a1600a;--no:#b23b3b}
 @media (prefers-color-scheme:dark){:root{--bg:#0e1412;--panel:#151d1a;--ink:#e3ebe8;--muted:#93a39d;--line:#26322e;--accent:#3cc3ad;--accent-ink:#06211c;--code:#0a0f0e;--code-ink:#d3e2dd;--ok:#3cc3ad;--warn:#e0a54a;--no:#e57373}}
@@ -79,14 +79,20 @@ html[lang=en] .zh,html[lang=zh-CN] .en{display:none}
 </header>
 
 <main>
-<h1><span class="en">Use the OpenAI API through this endpoint</span><span class="zh">通过这个地址调用 OpenAI API</span></h1>
-<p class="lead"><span class="en">Keep your OpenAI API key. Change only the Base URL. Every <code>/v1</code> endpoint works unchanged, including streaming.</span><span class="zh">保留你自己的 OpenAI API Key，只改 Base URL。所有 <code>/v1</code> 接口原样可用，包括流式输出。</span></p>
-
+<h1><span class="en">Model API endpoints</span><span class="zh">大模型 API 转发</span></h1>
+<p class="lead"><span class="en">Choose your provider and keep its SDK, model ID and API key.</span><span class="zh">选择服务商，继续使用它的 SDK、模型名称和 API Key。</span> <a href="/providers"><span class="en">All provider URLs</span><span class="zh">查看全部服务商地址</span></a></p>
 <div class="url">
-  <div class="label">Base URL</div>
-  <code id="base">{{ORIGIN}}/v1</code>
-  <button class="copy" type="button" data-copy="{{ORIGIN}}/v1"><span class="en">Copy</span><span class="zh">复制</span></button>
+  <div class="label">OpenAI Base URL</div>
+  <code id="base">{{ORIGIN}}/openai/v1</code>
+  <button class="copy" type="button" data-copy="{{ORIGIN}}/openai/v1"><span class="en">Copy</span><span class="zh">复制</span></button>
 </div>
+<table>
+  <tr><th>OpenAI</th><td><code>{{ORIGIN}}/v1</code></td></tr>
+  <tr><th>Anthropic Claude</th><td><code>{{ORIGIN}}/anthropic</code></td></tr>
+  <tr><th>Google Gemini</th><td><code>{{ORIGIN}}/gemini</code></td></tr>
+  <tr><th>DeepSeek</th><td><code>{{ORIGIN}}/deepseek</code></td></tr>
+  <tr><th>Qwen · 北京</th><td><code>{{ORIGIN}}/qwen/compatible-mode/v1</code></td></tr>
+</table>
 <ul class="facts">
   <li><span class="en">Your key, your billing</span><span class="zh">用自己的 Key、自己付费</span></li>
   <li><span class="en">No signup, no SDK, no client install</span><span class="zh">无需注册、无需 SDK、调用端无需安装</span></li>
@@ -94,7 +100,7 @@ html[lang=en] .zh,html[lang=zh-CN] .en{display:none}
   <li><span class="en">No logs of keys, prompts or replies</span><span class="zh">不记录 Key、提示词或回复</span></li>
 </ul>
 
-<h2><span class="en">Three steps</span><span class="zh">三步用起来</span></h2>
+<h2><span class="en">OpenAI setup</span><span class="zh">OpenAI 接入</span></h2>
 <ol class="steps">
   <li><b><span class="en">Open your client settings</span><span class="zh">打开调用端设置</span></b><p><span class="en">Any app, SDK or agent with a "Base URL", "API Base" or "OpenAI-compatible endpoint" field.</span><span class="zh">任何带有 “Base URL”“API Base” 或 “OpenAI 兼容接口” 设置的应用、SDK 或 Agent。</span></p></li>
   <li><b><span class="en">Paste the Base URL</span><span class="zh">填入 Base URL</span></b><p><span class="en">Exactly as shown above, ending in <code>/v1</code>.</span><span class="zh">照上面原样填写，以 <code>/v1</code> 结尾。</span></p></li>
@@ -175,14 +181,14 @@ curl {{ORIGIN}}/v1/decisions \
 - Request and response bodies are identical to the OpenAI API; streaming (SSE) works.
 - Supported: every /v1/* HTTP endpoint (chat/completions, responses, embeddings, decisions, models, ...).
   Not supported: WebSocket / Realtime.
-- Errors with OpenAI's JSON shape come from OpenAI; a 401/404 saying "Bearer" or "/v1/*" comes from this proxy.
+- Errors with OpenAI's JSON shape come from OpenAI; a 401/404 saying "Bearer" or "Unknown API route" comes from this proxy.
 - Full reference: {{ORIGIN}}/llms.txt</pre></div>
 </div>
 
 <h2><span class="en">Troubleshooting</span><span class="zh">常见问题</span></h2>
 <table>
   <tr><th><span class="en">You see</span><span class="zh">现象</span></th><th><span class="en">Meaning and fix</span><span class="zh">原因与处理</span></th></tr>
-  <tr><td><code>404 Use /v1/* for API requests</code></td><td><span class="en">Base URL is missing <code>/v1</code>, or the client added a second <code>/v1</code>.</span><span class="zh">Base URL 少了 <code>/v1</code>，或客户端又拼了一次 <code>/v1</code>。</span></td></tr>
+  <tr><td><code>404 Unknown API route</code></td><td><span class="en">Base URL is missing <code>/v1</code>, or the client added a second <code>/v1</code>.</span><span class="zh">Base URL 少了 <code>/v1</code>，或客户端又拼了一次 <code>/v1</code>。</span></td></tr>
   <tr><td><code>401 … Authorization: Bearer &lt;key&gt;</code></td><td><span class="en">No key was sent. A 401 in OpenAI's own wording means the key itself is wrong.</span><span class="zh">没有带 Key。若 401 是 OpenAI 的原文提示，说明 Key 本身不对。</span></td></tr>
   <tr><td><code>403 unsupported_country_region_territory</code></td><td><span class="en">From OpenAI: the caller's location is not a <a href="https://platform.openai.com/docs/supported-countries">supported region</a>.</span><span class="zh">来自 OpenAI：调用者所在地不在<a href="https://platform.openai.com/docs/supported-countries">支持地区</a>。</span></td></tr>
   <tr><td><span class="en">Streaming arrives all at once</span><span class="zh">流式结果一次性到达</span></td><td><span class="en">Something between you and this endpoint buffers responses. With curl, add <code>-N</code>.</span><span class="zh">中间某层在缓冲响应；curl 请加 <code>-N</code>。</span></td></tr>

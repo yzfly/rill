@@ -5,11 +5,19 @@
 ![Rust](https://img.shields.io/badge/Rust-2024-orange?logo=rust)
 ![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers_Free-F38020?logo=cloudflare&logoColor=white)
 
-**用 Rust 写的自托管 OpenAI API 反向代理：调用端只改一个 Base URL，其他什么都不用动。**
+**Rill 通过 HTTP 和 SSE 转发各家大模型的原生 API。** 客户端只需更换 Base URL，继续使用原厂的 SDK、密钥、模型名和请求格式。
 
-Rill 把 OpenAI API 接到你自己的域名上。Chat Completions、Responses API、Embeddings、Decisions 以及其他所有 `/v1/*` 接口原样透传，流式输出（SSE）逐 token 到达。调用端保留自己的 API Key，不用装 SDK、插件或本地服务。可部署在 **Cloudflare Workers 免费套餐**，也可以作为一个 **约 3 MiB 的单文件程序**运行。
+| 服务商 | 客户端 Base URL 示例 |
+| --- | --- |
+| OpenAI | `https://api.example.com/openai/v1` 或 `https://api.example.com/v1` |
+| Anthropic Claude | `https://api.example.com/anthropic` |
+| Google Gemini | `https://api.example.com/gemini` |
+| DeepSeek | `https://api.example.com/deepseek` |
+| 阿里千问（北京） | `https://api.example.com/qwen/compatible-mode/v1` |
 
-[English](README.md) · 简体中文
+访问部署域名的 `/providers` 可查看全部客户端地址和官方文档。例如 `/anthropic/v1/messages` 转到 Anthropic 的 `/v1/messages`，查询参数、请求体、响应体和流式事件透传。调用者使用对应厂商的 Key，同一上游新增模型无需更新代理。[内置厂商清单](crates/core/providers.tsv) · [English](README.md)
+
+多厂商版本从当前源码部署（Docker Compose 或 `cargo build --release --locked --bin rill`）。下文的 v0.1.0 下载包仅提供旧版 OpenAI 接口。
 
 ```text
 你的应用 / SDK / 工具 ──Base URL──▶ https://api.example.com/v1（Rill）──▶ https://api.openai.com/v1
@@ -19,15 +27,15 @@ Rill 把 OpenAI API 接到你自己的域名上。Chat Completions、Responses A
 ## 一分钟上手
 
 ```bash
-# 1. 部署（Cloudflare Workers 免费套餐，只需 Node.js 22+，不用装 Rust）
-curl -fL https://github.com/yzfly/rill/releases/download/v0.1.0/rill-worker.tar.gz | tar xz
-cd rill-worker && npx wrangler@4.156.0 login && npx wrangler@4.156.0 deploy
-
-# 2. 任意 OpenAI 客户端改用这个地址
-export OPENAI_BASE_URL=https://rill.<你的子域>.workers.dev/v1
+git clone https://github.com/yzfly/rill
+cd rill
+docker compose up --build -d
+curl -fsS http://127.0.0.1:8787/providers
+export OPENAI_BASE_URL=http://127.0.0.1:8787/openai/v1
+export ANTHROPIC_BASE_URL=http://127.0.0.1:8787/anthropic
 ```
 
-就这两步。想要 `https://api.example.com/v1` 这样的地址，[绑定自定义域名](#部署到-cloudflare-workers免费套餐)；也可以改用[普通服务器](#普通服务器--docker)部署。
+也可从源码构建 Cloudflare Worker，步骤见下文。
 
 ## 你是不是在找这个？
 
@@ -198,7 +206,7 @@ api.example.com {
 ```
 
 ```nginx
-location /v1/ {
+location / {
     proxy_pass http://127.0.0.1:8787;
     proxy_http_version 1.1;
     proxy_buffering off;
@@ -218,6 +226,7 @@ curl http://127.0.0.1:8787/health
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
 | `RILL_UPSTREAM` | `https://api.openai.com` | 只填上游**源站**：不带 `/v1`、账号、查询或片段。服务器和 Worker 通用。 |
+| `RILL_ROUTES` | 空 | 逗号分隔的 `前缀=上游源站`，可新增或覆盖厂商。例如 `azure=https://RESOURCE.openai.azure.com` 对应 `/azure/openai/v1`。使用上游接受的 API Key 或 Bearer；签名鉴权须按上游的 Host 和原生路径签名。 |
 | `RILL_LISTEN` | `127.0.0.1:8787` | 监听地址（仅服务器）。 |
 | `PORT` | 无 | 设置且未设 `RILL_LISTEN` 时监听 `0.0.0.0:$PORT`（容器平台）。 |
 | `HTTPS_PROXY` / `NO_PROXY` | 无 | 服务器自身访问上游时使用的出站代理，网络环境需要时使用。 |
@@ -243,7 +252,7 @@ Cloud Run、Container Apps、Oracle、Render 本版未逐一部署验证。健�
 
 | 现象 | 原因与处理 |
 | --- | --- |
-| `404 Use /v1/* for API requests. Usage: GET /llms.txt` | Base URL 少了 `/v1`，或客户端又拼了一次 `/v1`。填写 `https://api.example.com/v1`。 |
+| `404 Unknown API route. Usage: GET /llms.txt` | Base URL 少了 `/v1`，或客户端又拼了一次 `/v1`。填写 `https://api.example.com/v1`。 |
 | `401 Supply your OpenAI API key as Authorization: Bearer <key>.` | Rill 返回：请求没带 Bearer Key。如果 401 是 OpenAI 的提示文字，说明 Key 本身不对。 |
 | `403 unsupported_country_region_territory` | OpenAI 返回，不是 Rill：调用者所在地区不受支持。Workers 上以调用者所在地为准（见上文）。 |
 | Cloudflare 错误 `1010` | 浏览器完整性检查拦截了 API 客户端。为 API 子域名添加自定义规则，只跳过 **Browser Integrity Check**（[说明](https://developers.cloudflare.com/waf/tools/browser-integrity-check/)）。 |

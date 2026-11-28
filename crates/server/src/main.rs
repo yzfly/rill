@@ -3,7 +3,8 @@ use rill_core::{Config, DEFAULT_UPSTREAM};
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let origin = std::env::var("RILL_UPSTREAM").unwrap_or_else(|_| DEFAULT_UPSTREAM.into());
-    let config = Config::new(&origin)?;
+    let config =
+        Config::new(&origin)?.with_routes(&std::env::var("RILL_ROUTES").unwrap_or_default())?;
     let address = std::env::var("RILL_LISTEN").unwrap_or_else(|_| {
         std::env::var("PORT")
             .map(|p| format!("0.0.0.0:{p}"))

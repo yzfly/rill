@@ -250,3 +250,78 @@ async fn serves_usage_docs_for_people_and_agents() {
         .unwrap();
     assert!(text.contains(&format!("Base URL: {}/v1", gateway.origin)));
 }
+
+#[tokio::test]
+async fn namespaced_requests_reach_the_selected_provider_with_native_credentials() {
+    let openai = spawn(Router::new().fallback(|req: Request<Body>| async move {
+        assert_eq!(req.uri().path(), "/v1/models");
+        assert_eq!(req.headers()["authorization"], "Bearer openai-test");
+        "openai"
+    }))
+    .await;
+    let anthropic = spawn(Router::new().fallback(|req: Request<Body>| async move {
+        assert_eq!(req.method(), "POST");
+        assert_eq!(
+            req.uri().path_and_query().unwrap().as_str(),
+            "/v1/messages?beta=true"
+        );
+        assert_eq!(req.headers()["x-api-key"], "claude-test");
+        assert_eq!(req.headers()["anthropic-version"], "2023-06-01");
+        assert_eq!(
+            to_bytes(req.into_body(), 64).await.unwrap(),
+            "unaltered payload"
+        );
+        "anthropic"
+    }))
+    .await;
+    let gemini = spawn(Router::new().fallback(|req: Request<Body>| async move {
+        assert_eq!(
+            req.uri().path_and_query().unwrap().as_str(),
+            "/v1beta/models?key=query-test&pageToken=a%2Fb"
+        );
+        assert_eq!(req.headers()["x-goog-api-key"], "gemini-test");
+        (StatusCode::FORBIDDEN, "gemini")
+    }))
+    .await;
+    let config = Config::new(&openai.origin)
+        .unwrap()
+        .with_routes(&format!(
+            "anthropic={},gemini={}",
+            anthropic.origin, gemini.origin
+        ))
+        .unwrap();
+    let gateway = spawn(rill_server::router(config).unwrap()).await;
+    let client = reqwest::Client::new();
+    for path in ["/v1/models", "/openai/v1/models"] {
+        let response = client
+            .get(format!("{}{path}", gateway.origin))
+            .bearer_auth("openai-test")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.text().await.unwrap(), "openai");
+    }
+    let response = client
+        .post(format!(
+            "{}/anthropic/v1/messages?beta=true",
+            gateway.origin
+        ))
+        .header("x-api-key", "claude-test")
+        .header("anthropic-version", "2023-06-01")
+        .body("unaltered payload")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.text().await.unwrap(), "anthropic");
+    let response = client
+        .get(format!(
+            "{}/gemini/v1beta/models?key=query-test&pageToken=a%2Fb",
+            gateway.origin
+        ))
+        .header("x-goog-api-key", "gemini-test")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    assert_eq!(response.text().await.unwrap(), "gemini");
+}

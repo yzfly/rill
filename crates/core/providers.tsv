@@ -1,0 +1,53 @@
+prefix	provider	upstream_base_url	official_reference
+openai	OpenAI	https://api.openai.com/v1	https://developers.openai.com/api/reference/overview
+anthropic	Anthropic Claude	https://api.anthropic.com	https://platform.claude.com/docs/en/api/messages/create
+gemini	Google Gemini	https://generativelanguage.googleapis.com	https://ai.google.dev/api/models
+xai	xAI Grok	https://api.x.ai/v1	https://docs.x.ai/developers/rest-api-reference/inference/responses
+meta	Meta Model API	https://api.meta.ai/v1	https://dev.meta.ai/docs/api-reference
+mistral	Mistral	https://api.mistral.ai/v1	https://docs.mistral.ai/inference/conversations/chat-completion
+cohere	Cohere Command	https://api.cohere.com/v2	https://docs.cohere.com/reference/chat
+perplexity	Perplexity Agent API	https://api.perplexity.ai/v1	https://docs.perplexity.ai/docs/agent-api/migrate-from-sonar
+ai21	AI21 Jamba	https://api.ai21.com/studio/v1	https://github.com/AI21Labs/ai21-python
+upstage	Upstage Solar	https://api.upstage.ai/v1	https://console.upstage.ai/api/chat
+inception	Inception Mercury	https://api.inceptionlabs.ai/v1	https://docs.inceptionlabs.ai/resources/cline
+groq	Groq	https://api.groq.com/openai/v1	https://console.groq.com/docs/openai
+together	Together AI	https://api-inference.together.ai/v1	https://github.com/togethercomputer/skills/blob/main/skills/together-ai/domains/dedicated-model-inference.md
+fireworks	Fireworks AI	https://api.fireworks.ai/inference/v1	https://docs.fireworks.ai/
+cerebras	Cerebras	https://api.cerebras.ai/v1	https://inference-docs.cerebras.ai/resources/glm-47-migration
+sambanova	SambaNova	https://api.sambanova.ai/v1	https://docs.sambanova.ai/docs/en/integrations/vscode
+nvidia	NVIDIA NIM	https://integrate.api.nvidia.com/v1	https://docs.api.nvidia.com/nim/reference/stockmark-stockmark-2-100b-instruct-infer
+huggingface	Hugging Face Inference Providers	https://router.huggingface.co/v1	https://huggingface.co/docs/inference-providers/
+openrouter	OpenRouter	https://openrouter.ai/api/v1	https://openrouter.ai/developers
+deepinfra	DeepInfra	https://api.deepinfra.com/v1/openai	https://deepinfra.com/blog/glm-5-3-model-integration-guide
+vercel	Vercel AI Gateway	https://ai-gateway.vercel.sh/v1	https://vercel.com/docs/ai-gateway/sdks-and-apis/openresponses
+bedrock	Amazon Bedrock Mantle (us-east-1)	https://bedrock-mantle.us-east-1.api.aws/v1	https://docs.aws.amazon.com/bedrock/latest/userguide/inference-responses-api.html
+bedrock-runtime	Amazon Bedrock Runtime (us-east-1, bearer token)	https://bedrock-runtime.us-east-1.amazonaws.com	https://docs.aws.amazon.com/bedrock/latest/userguide/api-keys.html?sc_channel=el
+vertex	Google Vertex AI (global)	https://aiplatform.googleapis.com	https://docs.cloud.google.com/api-gateway/docs/model-routing-configure
+deepseek	DeepSeek	https://api.deepseek.com	https://api-docs.deepseek.com/
+qwen	阿里云百炼 Qwen (北京)	https://dashscope.aliyuncs.com/compatible-mode/v1	https://help.aliyun.com/zh/model-studio/base-url
+qwen-intl	Alibaba Model Studio (Singapore)	https://dashscope-intl.aliyuncs.com/compatible-mode/v1	https://help.aliyun.com/zh/model-studio/singapore-regional-access-information
+doubao	火山方舟 豆包	https://ark.cn-beijing.volces.com/api/v3	https://docs.volcengine.com/docs/ark/chat-api?lang=en
+byteplus	BytePlus ModelArk	https://ark.ap-southeast.bytepluses.com/api/v3	https://docs.byteplus.com/en/docs/modelark/base-url-and-authentication?redirect=1
+hunyuan	腾讯混元	https://api.hunyuan.cloud.tencent.com/v1	https://cloud.tencent.com/document/product/1729/111007
+tokenhub	腾讯云 TokenHub	https://tokenhub.tencentmaas.com/v1	https://cloud.tencent.com/document/product/1823/130078
+ernie	百度千帆 文心	https://qianfan.baidubce.com/v2	https://cloud.baidu.com/doc/qianfan-api/s/wmwbl48n4
+kimi	月之暗面 Kimi	https://api.moonshot.cn/v1	https://www.kimi.com/en/help/kimi-code/faq
+kimi-intl	Moonshot AI (international)	https://api.moonshot.ai/v1	https://www.kimi.com/en/help/kimi-code/faq
+glm	智谱 GLM	https://open.bigmodel.cn/api/paas/v4	https://docs.bigmodel.cn/api-reference/%E5%8A%A9%E7%90%86-api/%E5%8A%A9%E6%89%8B%E4%BC%9A%E8%AF%9D%E5%88%97%E8%A1%A8
+zai	Z.AI (international)	https://api.z.ai/api/paas/v4	https://docs.z.ai/guides/capabilities/mcp-call
+minimax	MiniMax (中国)	https://api.minimaxi.com/v1	https://platform.minimaxi.com/document/T2A%20V2?key=66719005a427f0c8a5701643
+minimax-intl	MiniMax (international)	https://api.minimax.io/v1	https://platform.minimax.io/docs/api-reference/text-openai-api
+stepfun	阶跃星辰	https://api.stepfun.com/v1	https://platform.stepfun.com/
+spark	讯飞星火 HTTP	https://spark-api-open.xf-yun.com/v1	https://www.xfyun.cn/doc/spark/HTTP%E8%B0%83%E7%94%A8%E6%96%87%E6%A1%A3.html
+mimo	小米 MiMo	https://api.xiaomimimo.com/v1	https://github.com/XiaomiMiMo/awesome-mimo-agent/blob/main/docs/zed.md
+sensenova	商汤日日新 SenseNova	https://token.sensenova.cn/v1	https://github.com/OpenSenseNova/SenseNova-Skills/blob/main/skills/sn-image-base/SKILL.md
+baichuan	百川智能	https://api.baichuan-ai.com/v1	https://platform.baichuan-ai.com/docs/medical
+huawei	华为云 ModelArts MaaS	https://api.modelarts-maas.com/v1	https://support.huaweicloud.com/model-call-maas/MaaS%E6%A8%A1%E5%9E%8B%E5%8D%B3%E6%9C%8D%E5%8A%A1%20%E6%A8%A1%E5%9E%8B%E8%B0%83%E7%94%A8-pdf.pdf
+siliconflow	硅基流动	https://api.siliconflow.cn/v1	https://docs.siliconflow.cn/docs/userguide/quickstart
+siliconflow-intl	SiliconFlow (international)	https://api.siliconflow.com/v1	https://www.siliconflow.com/blog/how-to-use-cline-with-siliconflow-apis-to-build-your-rojects
+ppio	PPIO 派欧云	https://api.ppinfra.com/v3/openai	https://ppio.com/blogs/post/ppioshang-xian-qwen3-embeddingxi-lie-mo-xing-2
+writer	Writer Palmyra	https://api.writer.com/v1	https://dev.writer.com/api-reference/completion-api/chat-completion
+ollama	Ollama Cloud	https://ollama.com/api	https://docs.ollama.com/api/introduction
+cloudflare	Cloudflare AI Gateway (replace ACCOUNT_ID and GATEWAY_ID)	https://gateway.ai.cloudflare.com/v1/ACCOUNT_ID/GATEWAY_ID/compat	https://developers.cloudflare.com/ai-gateway/configuration/custom-domains/
+longcat	美团 LongCat	https://api.longcat.chat/openai/v1	https://longcat.chat/platform/docs/zh/APIDocs.html
+tinker	Thinking Machines Tinker	https://tinker.thinkingmachines.dev/services/tinker-prod/oai/api/v1	https://github.com/thinking-machines-lab/inkling-verify#tinker
